@@ -74,6 +74,21 @@ class TestAlertsList:
         assert "del|BTCUSDT|100.0|up|1" in callbacks
         assert "del_all_BTCUSDT" in callbacks
 
+    def test_global_clear_button_is_first(self):
+        markup = keyboards.alerts_list_keyboard(
+            [("BTCUSDT", 100.0, "up"), ("BTCUSDT", 110.0, "down")], page=0, pages=1,
+        )
+        first = markup.inline_keyboard[0][0]
+        assert first.text == "🗑 Удалить все алерты"
+        assert first.callback_data == "alerts_clear_confirm"
+        # Персональные удаления по символам идут ниже.
+        assert markup.inline_keyboard[1][0].callback_data == "del_all_BTCUSDT"
+
+    def test_clear_confirm_keyboard(self):
+        markup = keyboards.alerts_clear_confirm_keyboard()
+        assert _callbacks(markup) == ["alerts_clear_yes", "menu_list"]
+        assert "удалить все" in _labels(markup)[0].lower()
+
     def test_single_page_has_no_nav(self):
         markup = keyboards.alerts_list_keyboard(
             [("BTCUSDT", 100.0, "up")], page=0, pages=1,
@@ -237,6 +252,7 @@ class TestStructure:
             keyboards.cancel_keyboard(),
             keyboards.skip_note_keyboard(),
             keyboards.alerts_list_keyboard([("BTCUSDT", 1.0, "up")], 0, 3),
+            keyboards.alerts_clear_confirm_keyboard(),
             keyboards.screener_add_alert_keyboard("BTCUSDT"),
             keyboards.settings_menu_keyboard("0"),
             keyboards.toggle_invalid_alerts_keyboard(True),

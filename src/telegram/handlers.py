@@ -737,6 +737,45 @@ class TelegramHandlers(
             await self._handle_export_alert(update, data)
 
         # ========== Удаление алертов ==========
+        elif data == "alerts_clear_confirm":
+            assets = self.alerts_manager.get_all_alerts()
+            total = sum(len(a.alerts) for a in assets)
+            if total == 0:
+                await query.edit_message_text(
+                    "📋 <b>Активных алертов нет</b> — очищать нечего.",
+                    parse_mode="HTML",
+                    reply_markup=self._main_menu_kb(),
+                )
+            else:
+                await query.edit_message_text(
+                    "🗑 <b>Удалить все алерты?</b>\n\n"
+                    f"Активных алертов: <b>{total}</b>\n"
+                    f"Символов: <b>{len(assets)}</b>\n\n"
+                    "История срабатываний, дневник разворотов и виртуальные "
+                    "сделки останутся без изменений.\n\n"
+                    "⚠️ Действие необратимо.",
+                    parse_mode="HTML",
+                    reply_markup=keyboards.alerts_clear_confirm_keyboard(),
+                )
+
+        elif data == "alerts_clear_yes":
+            assets = self.alerts_manager.get_all_alerts()
+            total = sum(len(a.alerts) for a in assets)
+            if total == 0:
+                await query.edit_message_text(
+                    "📋 <b>Активных алертов уже нет.</b>",
+                    parse_mode="HTML",
+                    reply_markup=self._main_menu_kb(),
+                )
+            else:
+                self.alerts_manager.clear_all()
+                await query.edit_message_text(
+                    "✅ <b>Все алерты удалены</b>\n\n"
+                    f"Удалено активных алертов: <b>{total}</b>.",
+                    parse_mode="HTML",
+                    reply_markup=self._main_menu_kb(),
+                )
+
         elif data.startswith("del_all_"):
             symbol = data.replace("del_all_", "").upper()
             removed = self.alerts_manager.remove_all_alerts_for_symbol(symbol)

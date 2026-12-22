@@ -59,10 +59,16 @@ def alerts_list_keyboard(
     `label` (Этап 10) — готовая подпись для кнопки: зона показывается
     диапазоном, точка — числом. Без четвёртого элемента подпись строится
     по `price`, поэтому старые вызовы работают как раньше.
+    В самом начале — общая кнопка «Удалить все алерты» (с подтверждением).
     Для каждого символа на странице добавляется кнопка «удалить все»,
     плюс кнопки навигации ←/→ и возврат в меню.
     """
-    keyboard: list[list[InlineKeyboardButton]] = []
+    keyboard: list[list[InlineKeyboardButton]] = [[
+        InlineKeyboardButton(
+            "🗑 Удалить все алерты",
+            callback_data="alerts_clear_confirm",
+        )
+    ]]
     dir_emoji = {"up": "🟢", "down": "🔴", "any": "⚪️"}
     seen_symbols: set[str] = set()
 
@@ -102,6 +108,21 @@ def alerts_list_keyboard(
     keyboard.append([
         InlineKeyboardButton("🏠 Главное меню", callback_data="menu_main")
     ])
+    return InlineKeyboardMarkup(keyboard)
+
+
+def alerts_clear_confirm_keyboard() -> InlineKeyboardMarkup:
+    """Подтверждение удаления вообще всех активных алертов."""
+    keyboard = [
+        [InlineKeyboardButton(
+            "🗑 Да, удалить все алерты",
+            callback_data="alerts_clear_yes",
+        )],
+        [InlineKeyboardButton(
+            "◀ Отмена",
+            callback_data="menu_list",
+        )],
+    ]
     return InlineKeyboardMarkup(keyboard)
 
 
