@@ -13,6 +13,7 @@ import logging
 import math
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 from telegram.ext import ContextTypes
@@ -23,6 +24,13 @@ from src.core.alerts import AlertsManager
 from src.core.settings import get_settings
 from src.core.virtual_trader import get_virtual_trader
 from src.parsers.mass_add import parse_mass_add
+from src.parsers.structured_alerts import (
+    MAX_IMPORT_FILE_BYTES,
+    SUPPORTED_FILE_SUFFIXES,
+    StructuredParseResult,
+    parse_structured_file,
+    parse_structured_text,
+)
 from src.telegram import keyboards
 from src.telegram.handlers_common import CommonMixin, safe_edit_to_main_menu
 from src.telegram.handlers_diary import DiaryMixin
@@ -31,7 +39,7 @@ from src.telegram.handlers_levels import LevelScanMixin
 from src.telegram.handlers_screener import ScreenerMixin
 from src.telegram.handlers_vt import VirtualTradeMixin
 from src.utils.config import Config
-from src.utils.formatting import html_escape
+from src.utils.formatting import format_created_at, html_escape, truncate_text
 from telegram import InputFile, Update
 
 logger = logging.getLogger(__name__)
@@ -47,6 +55,8 @@ class TelegramHandlers(
 ):
     # Сколько алертов показывать на одной странице /list.
     LIST_PAGE_SIZE = 10
+    # Сколько символов сценария/заметки показывать в /list (полный текст — в уведомлении).
+    LIST_PREVIEW_LENGTH = 120
 
     def __init__(
         self,
@@ -157,6 +167,12 @@ class TelegramHandlers(
         text = update.message.text.strip()
         state = self.user_state.get(chat_id, {})
         step = state.get("step")
+
+        # --- Сложные алерты (карточки / JSON в сообщении) ---
+        structured = parse_structured_text(text)
+        if structured is not None:
+            await self._process_structured_add(update, structured)
+            return
 
         # --- Экспорт: ожидание тикеров ---
         if step == "waiting_for_export_tickers":
@@ -480,6 +496,104 @@ class TelegramHandlers(
 
         await update.message.reply_text(
             report, parse_mode="HTML", reply_markup=self._main_menu_kb()
+        )
+
+    async def handle_document(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Импорт сложных алертов из файла .json / .txt / .md (UTF-8)."""
+        if not self._is_allowed(update):
+            return
+        message = update.message
+        document = getattr(message, "document", None)
+        if document is None:
+            await message.reply_text(
+                "❌ Пришлите файл с алертами: .json, .txt или .md",
+                reply_markup=self._main_menu_kb(),
+            )
+            return
+
+        file_name = document.file_name or ""
+        if Path(file_name).suffix.lower() not in SUPPORTED_FILE_SUFFIXES:
+            await message.reply_text(
+                "❌ Поддерживаются только файлы <code>.json</code>, "
+                "<code>.txt</code> и <code>.md</code>.\n"
+                "Правила формата: <code>docs/ALERTS_FORMAT.md</code>.",
+                parse_mode="HTML",
+                reply_markup=self._main_menu_kb(),
+            )
+            return
+
+        limit_kb = MAX_IMPORT_FILE_BYTES // 1024
+        if document.file_size is not None and document.file_size > MAX_IMPORT_FILE_BYTES:
+            await message.reply_text(
+                f"❌ Файл больше {limit_kb} КБ — разделите алерты на части.",
+                reply_markup=self._main_menu_kb(),
+            )
+            return
+
+        try:
+            tg_file = await document.get_file()
+            content = bytes(await tg_file.download_as_bytearray())
+        except Exception as e:
+            logger.error("Не удалось скачать файл алертов: %s", type(e).__name__)
+            await message.reply_text(
+                "❌ Не удалось скачать файл. Пришлите его ещё раз.",
+                reply_markup=self._main_menu_kb(),
+            )
+            return
+
+        if len(content) > MAX_IMPORT_FILE_BYTES:
+            await message.reply_text(
+                f"❌ Файл больше {limit_kb} КБ — разделите алерты на части.",
+                reply_markup=self._main_menu_kb(),
+            )
+            return
+
+        result = parse_structured_file(file_name, content)
+        await self._process_structured_add(update, result)
+
+    async def _process_structured_add(
+        self, update: Update, result: StructuredParseResult,
+    ):
+        """Сохраняет валидные карточки и присылает отчёт об импорте."""
+        added_count = 0
+        replaced_count = 0
+        failed_save = 0
+        details: list[str] = []
+
+        for a in result.valid:
+            success, replaced = self.alerts_manager.add_alert(
+                a.symbol, a.price, a.direction, a.category, a.setup_note,
+                price_low=a.price_low, price_high=a.price_high,
+                scenario=a.scenario,
+            )
+            if success:
+                if replaced:
+                    replaced_count += 1
+                else:
+                    added_count += 1
+            else:
+                failed_save += 1
+                details.append(f"• {html_escape(a.symbol)} — не сохранилось")
+
+        for issue in result.errors:
+            details.append(
+                f"• {html_escape(issue.location)}: {html_escape(issue.message)}"
+            )
+
+        skipped = len(result.errors) + failed_save
+        report = "📊 <b>Результат импорта:</b>\n"
+        report += f"✅ Добавлено: <b>{added_count}</b>\n"
+        if replaced_count:
+            report += f"🔄 Обновлено: <b>{replaced_count}</b>\n"
+        if skipped:
+            report += f"❌ Пропущено: <b>{skipped}</b>\n"
+            if details:
+                report += "\n" + "\n".join(details[:10]) + "\n"
+        else:
+            report += "\n🎉 Всё обработано! Проверьте список: /list"
+
+        await update.message.reply_text(
+            report, parse_mode="HTML", reply_markup=self._main_menu_kb(),
         )
 
     # ==================== CALLBACK'И ====================
@@ -1155,14 +1269,23 @@ class TelegramHandlers(
                         text += "\n"
                     text += f"🪙 <b>{symbol}</b>\n"
                     current_symbol = symbol
-                note_escaped = html_escape(note)
-                note_display = (
-                    f" | 📝 <i>{note_escaped}</i>" if note_escaped else ""
-                )
                 text += (
                     f"   • {alert.zone_label(',.4f')} "
-                    f"{dir_text.get(alert.direction, '')}{note_display}\n"
+                    f"{dir_text.get(alert.direction, '')}\n"
                 )
+                text += f"     🕒 Добавлен: {format_created_at(alert.created_at)}\n"
+                scenario = alert.scenario or ""
+                if scenario:
+                    preview = html_escape(
+                        truncate_text(scenario, self.LIST_PREVIEW_LENGTH)
+                    )
+                    text += f"     🎯 Сценарий: {preview}\n"
+                if note:
+                    preview = html_escape(
+                        truncate_text(note, self.LIST_PREVIEW_LENGTH)
+                    )
+                    label = "📝 Заметка" if scenario else "📝 Сетап"
+                    text += f"     {label}: {preview}\n"
 
             keyboard = keyboards.alerts_list_keyboard(
                 [
@@ -1202,6 +1325,17 @@ class TelegramHandlers(
             "<b>Массовое добавление:</b> отправьте несколько строк:\n"
             "<code>BTC 85000 up пробой\n"
             "ETH 3200 down ретест</code>"
+            "\n\n<b>Сложный алерт (текст или файл):</b>\n"
+            "<code>=== ALERT ===\n"
+            "symbol: BTCUSDT\n"
+            "direction: up\n"
+            "price: 65000\n"
+            "scenario: Пробой сопротивления после ретеста</code>\n"
+            "Вместо <code>price</code> можно <code>zone: 64000-65000</code>, "
+            "опционально <code>note: ...</code>.\n"
+            "Несколько карточек подряд или файлы <code>.json</code>, "
+            "<code>.txt</code>, <code>.md</code>.\n"
+            "Правила и промпт для ИИ: <code>docs/ALERTS_FORMAT.md</code>."
             "\n\n<b>Настройки:</b>\n"
             "⚙️ Кнопка в меню или команда <code>/settings</code> — "
             "изменить порог score для отправки алертов."

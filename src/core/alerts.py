@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 # Максимальная длина заметки к алерту: защита alerts.json от раздувания
 # и от вставки мегабайтного текста через Telegram.
 MAX_NOTE_LENGTH = 500
+# Максимальная длина краткого сценария в структурированном алерте.
+# Сценарий показывается в списке и в сработавшем уведомлении, поэтому он короткий.
+MAX_SCENARIO_LENGTH = 300
 
 
 @dataclass
@@ -35,6 +38,9 @@ class AlertRule:
     # Нижняя/верхняя границы зоны. None/None — точечный алерт.
     price_low: float | None = None
     price_high: float | None = None
+    # Краткое описание ожидаемого сценария (для сложных алертов).
+    # Пустая строка у старых быстрых алертов — обратная совместимость.
+    scenario: str = ""
 
     # ---------- Зона ----------
 
@@ -86,8 +92,10 @@ class AlertRule:
             
             price = float(data.get('price', 0))
             direction = str(data.get('direction', 'any'))
-            setup_note = str(data.get('setup_note', ''))
-            created_at = float(data.get('created_at', time.time()))
+            setup_note = str(data.get('setup_note', '') or '')
+            scenario = str(data.get('scenario', '') or '')
+            # Старые записи без времени считаем «время неизвестно» (0), а не «только что».
+            created_at = float(data.get('created_at') or 0.0)
 
             price_low, price_high = cls._read_bounds(data)
             if price_low is not None and price_high is not None and price <= 0:
@@ -101,6 +109,7 @@ class AlertRule:
                 created_at=created_at,
                 price_low=price_low,
                 price_high=price_high,
+                scenario=scenario,
             )
         except (ValueError, TypeError, AttributeError) as e:
             logger.warning(f"⚠️ Пропущен некорректный алерт: {data}. Ошибка: {e}")
@@ -289,6 +298,7 @@ class AlertsManager:
         setup_note: str = "",
         price_low: float | None = None,
         price_high: float | None = None,
+        scenario: str = "",
     ) -> tuple:
 
         """Добавляет алерт (точку или зону). Возвращает (success, replaced).
@@ -311,6 +321,7 @@ class AlertsManager:
             setup_note=(setup_note or "").strip()[:MAX_NOTE_LENGTH],
             price_low=low,
             price_high=high,
+            scenario=(scenario or "").strip()[:MAX_SCENARIO_LENGTH],
         )
 
         with self._lock:

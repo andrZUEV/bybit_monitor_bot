@@ -29,7 +29,7 @@ from src.core.risk import (
     build_setup,
     format_reason_ru,
 )
-from src.utils.formatting import html_escape
+from src.utils.formatting import format_created_at, html_escape
 from src.utils.indicators import (
     calculate_atr,
     calculate_ema_from_bybit,
@@ -897,6 +897,8 @@ def format_alert_message(
     setup_note: str = "",
     probability_line: str | None = None,
     level_label: str | None = None,
+    alert_created_at: float | None = None,
+    scenario: str = "",
 ) -> str:
     """
     Форматирует сообщение алерта в HTML для Telegram.
@@ -930,6 +932,10 @@ def format_alert_message(
     level_text = level_label if level_label else f"{level:,.2f}"
     lines.append(f"Уровень: <code>{level_text}</code> | {cross_text}")
     lines.append(f"💰 Цена: <code>{current_price:,.2f}</code>")
+    if alert_created_at is not None:
+        lines.append(f"🕒 Добавлен: {format_created_at(alert_created_at)}")
+    if scenario:
+        lines.append(f"🎯 <b>Сценарий:</b> {html_escape(scenario)}")
 
     # 2. План сделки
     risk = evaluation.get("risk")

@@ -82,6 +82,11 @@ class TelegramBot:
             MessageHandler(filters.TEXT & ~filters.COMMAND, self.handlers.handle_text)
         )
 
+        # Файлы со сложными алертами (.json / .txt / .md)
+        app.add_handler(
+            MessageHandler(filters.Document.ALL, self.handlers.handle_document)
+        )
+
         return app
 
     # ==================== ЗАПУСК / ОСТАНОВКА ====================

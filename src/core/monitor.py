@@ -393,6 +393,8 @@ class Monitor:
                         setup_note=rule.setup_note,
                         probability_line=probability_line,
                         level_label=rule.zone_label(",.4f" if rule.is_zone else ",.2f"),
+                        alert_created_at=rule.created_at,
+                        scenario=rule.scenario,
                     )
 
                     buttons = []

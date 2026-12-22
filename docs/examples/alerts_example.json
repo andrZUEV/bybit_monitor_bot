@@ -1,0 +1,19 @@
+{
+  "alerts": [
+    {
+      "symbol": "BTCUSDT",
+      "direction": "up",
+      "price": 65000,
+      "scenario": "Пробой сопротивления 65000 после ретеста; ожидаем рост к 66500.",
+      "note": "4H, объём выше среднего; стоп ниже 64000"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "direction": "down",
+      "price_low": 3200,
+      "price_high": 3300,
+      "scenario": "Отбой от зоны сопротивления 3200–3300; ожидаем снижение к 3050.",
+      "category": "linear"
+    }
+  ]
+}

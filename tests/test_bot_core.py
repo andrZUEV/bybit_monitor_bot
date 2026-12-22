@@ -49,8 +49,8 @@ class TestBuildApplication:
             built = bot._build_application()
 
         assert built is app
-        # 5 команд + callback + текст = 7 хендлеров
-        assert app.add_handler.call_count == 7
+        # 5 команд + callback + текст = 8 хендлеров
+        assert app.add_handler.call_count == 8
 
 
 @pytest.mark.asyncio
