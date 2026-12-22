@@ -163,7 +163,7 @@ class TestStructuredMessageImport:
         manager.add_alert.assert_called_once()
         text = update.message.reply_text.await_args.args[0]
         assert "Добавлено: <b>1</b>" in text
-        assert "Пропущено: <b>1</b>" in text
+        assert "Пропущено карточек: <b>1</b>" in text
         assert "Карточка 2" in text
         assert "scenario" in text
 
@@ -178,9 +178,21 @@ class TestStructuredMessageImport:
 
         manager.add_alert.assert_not_called()
         text = update.message.reply_text.await_args.args[0]
-        assert "Пропущено: <b>1</b>" in text
+        assert "Пропущено карточек: <b>1</b>" in text
         assert "scenario" in text
 
+    async def test_multiple_field_errors_count_as_one_rejected_card(self):
+        handlers, manager = _make_handlers()
+        # Одна карточка без обязательных полей: 4 причины, но это один пропуск.
+        update = _text_update("=== ALERT ===\nnote: только заметка\n")
+
+        await handlers.handle_text(update, None)
+
+        manager.add_alert.assert_not_called()
+        text = update.message.reply_text.await_args.args[0]
+        assert "Добавлено: <b>0</b>" in text
+        assert "Пропущено карточек: <b>1</b>" in text
+        assert text.count("Карточка 1") == 4
     async def test_manager_save_failure_counted_as_skipped(self):
         manager_mock = MagicMock()
         manager_mock.add_alert.return_value = (False, False)
@@ -191,7 +203,7 @@ class TestStructuredMessageImport:
 
         text = update.message.reply_text.await_args.args[0]
         assert "Добавлено: <b>0</b>" in text
-        assert "Пропущено: <b>1</b>" in text
+        assert "Пропущено карточек: <b>1</b>" in text
         assert "не сохранилось" in text
 
     async def test_error_details_are_html_escaped(self):
@@ -331,7 +343,7 @@ class TestDocumentImport:
 
         manager.add_alert.assert_not_called()
         text = update.message.reply_text.await_args.args[0]
-        assert "Пропущено: <b>1</b>" in text
+        assert "Пропущено карточек: <b>1</b>" in text
         assert "ALERT" in text
 
     async def test_invalid_json_file_reports_reason(self):
@@ -343,7 +355,7 @@ class TestDocumentImport:
         manager.add_alert.assert_not_called()
         text = update.message.reply_text.await_args.args[0]
         assert "JSON" in text
-        assert "Пропущено: <b>1</b>" in text
+        assert "Пропущено карточек: <b>1</b>" in text
 
     async def test_wrong_chat_ignored(self):
         handlers, manager = _make_handlers()

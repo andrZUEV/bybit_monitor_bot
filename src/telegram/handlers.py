@@ -580,13 +580,16 @@ class TelegramHandlers(
                 f"• {html_escape(issue.location)}: {html_escape(issue.message)}"
             )
 
-        skipped = len(result.errors) + failed_save
+        # Одна отклонённая карточка может дать несколько причин (по одной на поле).
+        # В отчёте считаем именно карточки, а не строки ошибок.
+        rejected_cards = len({issue.location for issue in result.errors})
+        skipped = rejected_cards + failed_save
         report = "📊 <b>Результат импорта:</b>\n"
         report += f"✅ Добавлено: <b>{added_count}</b>\n"
         if replaced_count:
             report += f"🔄 Обновлено: <b>{replaced_count}</b>\n"
         if skipped:
-            report += f"❌ Пропущено: <b>{skipped}</b>\n"
+            report += f"❌ Пропущено карточек: <b>{skipped}</b>\n"
             if details:
                 report += "\n" + "\n".join(details[:10]) + "\n"
         else:
@@ -1335,6 +1338,8 @@ class TelegramHandlers(
             "опционально <code>note: ...</code>.\n"
             "Несколько карточек подряд или файлы <code>.json</code>, "
             "<code>.txt</code>, <code>.md</code>.\n"
+            "Длинный список (больше ~8–10 карточек) присылайте файлом .txt/.md/.json — "
+            "Telegram может разрезать длинное сообщение и оборвать карточку.\n"
             "Правила и промпт для ИИ: <code>docs/ALERTS_FORMAT.md</code>."
             "\n\n<b>Настройки:</b>\n"
             "⚙️ Кнопка в меню или команда <code>/settings</code> — "
