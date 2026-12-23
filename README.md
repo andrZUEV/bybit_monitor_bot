@@ -205,6 +205,11 @@ note: 4H, объём выше среднего
   `🕒 Добавлен: ДД.ММ.ГГГГ ЧЧ:ММ UTC (возраст)` и `🎯 Сценарий` (превью до
   120 символов); в сработавшем уведомлении — полный сценарий. При замене
   пересекающегося алерта того же направления `created_at` сохраняется.
+- **Прямая загрузка в бота без Telegram:** `scripts/upload_alerts.py` по SSH
+  доставляет файл на сервер и через `scripts/import_alerts.py` загружает его в
+  живого бота (с резервной копией, остановкой сервиса на время записи и
+  откатом при ошибке). Подробности и параметры —
+  [`docs/ALERT_UPLOAD.md`](docs/ALERT_UPLOAD.md).
 - Полные правила, JSON-схема, ограничения, примеры и промпт для ИИ:
   [`docs/ALERTS_FORMAT.md`](docs/ALERTS_FORMAT.md). Примеры файлов —
   [`docs/examples/alerts_example.txt`](docs/examples/alerts_example.txt) и
@@ -284,7 +289,7 @@ python main.py
 ## Тесты
 
 ```bash
-pytest -q                                # 933 теста, без сети
+pytest -q                                # 944 теста, без сети
 ruff check src tests main.py scripts
 pytest -q --cov=src --cov-report=term    # покрытие (pytest-cov)
 ```
